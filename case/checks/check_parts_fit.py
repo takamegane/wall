@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import keyboard_parts as kp  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGET = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "case/out/wall_flat.step"
+TARGET = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "case/out/wall_case.step"
 
 # ============================================================================
 MX_PLATE_HOLE = 14.0          # MX の標準のプレート穴（一般的な値。はめ合いの目安）

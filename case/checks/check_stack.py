@@ -33,7 +33,7 @@ IMG.mkdir(parents=True, exist_ok=True)
 # ============================================================================
 # パラメータ
 # ============================================================================
-TARGET = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "case/out/wall_flat.step"
+TARGET = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "case/out/wall_case.step"
 PCB_BOTTOM_Z = 3.0
 PCB_TOP_Z = 4.6
 FLOOR_Z = 0.0                     # ポケットの床
@@ -76,7 +76,8 @@ def add(cat, item, value, ok, note=""):
 # ---------------------------------------------------------------------------
 asm = import_step(TARGET)
 P = {c.label: c for c in asm.children}
-case = solids(P["SOLID"])
+# ケース: 1 つの塊（SOLID）か、トップ + ボトム
+case = solids(P["SOLID"]) if "SOLID" in P else Compound(P["Top"].solids() + P["Bottom"].solids())
 pcb_asm = P["PCB"] if "PCB" in P else P["PCB_v1"]
 def child_solids(c):
     """PCB の子部品を、親（PCB_v1）の位置を反映した座標で取り出す"""
@@ -125,7 +126,7 @@ add("プレート", "プレート上面 − PCB 上面", f"{d:.2f}", abs(d - MX_
 add("プレート", "厚み", f"{pb.size.Z:.2f}", abs(pb.size.Z - 1.5) < 0.01)
 v = overlap(plate, case)
 add("プレート", "プレート × ケースの重なり", f"{v:.1f} mm³", v < 0.01,
-    "タブ（y=±40.0〜44.1）とプレートの縁（y=±38.6〜39.9）が壁に入る。分割のときに受ける形を作る")
+    "0 でなければ、プレートの受け（トップの下面）が足りない。wall_flat.step（分割前）ではタブと縁が壁に入る")
 add("プレート", "プレートと左右の壁の隙間", f"{POCKET[0] - pb.max.X:.2f}", POCKET[0] - pb.max.X >= 0.2)
 
 # 4. スイッチ
