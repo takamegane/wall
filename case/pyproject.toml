@@ -1,0 +1,13 @@
+[project]
+name = "wall-case"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "build123d>=0.13.0",
+    "matplotlib>=3.11.2",
+]
+
+[dependency-groups]
+dev = [
+    "pypdf>=7.2.0",
+]
