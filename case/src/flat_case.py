@@ -6,7 +6,9 @@
     （今の底は手前 z=-2.0 → 奥 z=-16.39 の 7° の斜面。手前の高さを残して奥側を削る）
   - PCB は data/step/ACUITY47.step（KiCad から書き出し、厚み 1.6mm とソケットを直したもの）に入れ替える
     （wall.step の PCB_v1 は穴の位置が実際の基板と 2.05mm ずれているため。ANALYSIS.md 13・14 章）
-  - プレート・スイッチ・キーキャップは位置を変えずにそのまま入れる
+  - プレートは位置を変えずにそのまま入れる
+  - スイッチ 47 個・キーキャップ 47 個（PANTONE 908 C 近似の色）・2U スタビを、実際の基板の位置に並べる
+    （置き方は src/keyboard_parts.py。wall.step にあった 1 個ずつのスイッチ・キーキャップは使わない）
 
 出力:
   out/wall_flat.step              … Fusion で確認する用（アセンブリ、単位 mm）
@@ -24,6 +26,8 @@ from matplotlib.patches import Polygon
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from build123d import Box, Compound, Location, Plane, Pos, Rectangle, export_step, import_step
+
+import keyboard_parts as kp
 
 # ============================================================================
 # パラメータ（単位 mm）
@@ -50,6 +54,15 @@ pcb_new.label = "PCB"
 pcb_new.location = Location((0, 0, PCB_BOTTOM_Z))
 P["PCB"] = pcb_new
 
+# スイッチ・キーキャップ・スタビ
+switches = kp.build_switches()
+keycaps = [c[-1] for c in kp.build_keycaps()]
+stab = kp.build_stabilizer()
+P["Switches"] = Compound(label="Switches", children=switches)
+P["Keycaps"] = Compound(label="Keycaps", children=keycaps)
+P["Stabilizer_2U"] = stab
+print(f"スイッチ {len(switches)} 個、キーキャップ {len(keycaps)} 個（色 #{kp.KEYCAP_COLOR_HEX:06X}）、2U スタビ 1 個")
+
 # 底を水平に切る（z >= BOTTOM_Z の部分だけ残す）
 keep = Pos(0, 0, BOTTOM_Z + 100) * Box(1000, 1000, 200)
 case_flat = case_old & keep
@@ -64,22 +77,23 @@ print(f"平らなケース: x ±{bf.max.X:.2f}, y ±{bf.max.Y:.2f}, z {bf.min.Z:
 print(f"床（z=0）の下の厚み: {0 - BOTTOM_Z:.2f} mm（どこでも同じ）")
 
 # 他の部品と重なっていないか（切っただけなので増えないはずだが、念のため）
-for name in ["PCB", "TopPlate_v2", "MX_Switch_v2", "R2_1u_v2"]:
+for name in ["PCB", "TopPlate_v2", "Switches", "Keycaps", "Stabilizer_2U"]:
     part = Compound(P[name].solids())
     v_old = (case_old & part).volume
     v_new = (case_flat & part).volume
     print(f"  ケース × {name:13s}: 重なり 今 {v_old:7.1f} mm³ / 平ら {v_new:7.1f} mm³")
 
-# --- STEP に書き出す（アセンブリの構成は元と同じ） ---
-parts = [P["PCB"], P["TopPlate_v2"], P["MX_Switch_v2"], P["R2_1u_v2"], case_flat]
+# --- STEP に書き出す ---
+parts = [P["PCB"], P["TopPlate_v2"], P["Switches"], P["Keycaps"], P["Stabilizer_2U"], case_flat]
 assy = Compound(label="wall_flat", children=parts)
 export_step(assy, OUT / "wall_flat.step")
 print("saved:", OUT / "wall_flat.step")
 
 # --- 画像 ---
 plt.rcParams["font.family"] = ["Hiragino Sans", "sans-serif"]
-COL = {"case": "#4f8a5b", "pcb": "#2b2b2b", "plate": "#9aa4ad", "switch": "#c9a227", "cap": "#d9d4c7"}
-pcb, plate, sw, cap = (Compound(P[n].solids()) for n in ["PCB", "TopPlate_v2", "MX_Switch_v2", "R2_1u_v2"])
+COL = {"case": "#4f8a5b", "pcb": "#2b2b2b", "plate": "#9aa4ad", "switch": "#c9a227",
+       "cap": f"#{kp.KEYCAP_COLOR_HEX:06X}", "stab": "#a03a3a"}
+pcb, plate, sw, cap = (Compound(P[n].solids()) for n in ["PCB", "TopPlate_v2", "Switches", "Keycaps"])
 
 
 def section(shape, x):
@@ -96,7 +110,8 @@ def section(shape, x):
 
 for x in SECTIONS_X:
     fig, ax = plt.subplots(figsize=(14, 4.5))
-    for name, s in [("case", case_flat), ("pcb", pcb), ("plate", plate), ("switch", sw), ("cap", cap)]:
+    for name, s in [("case", case_flat), ("pcb", pcb), ("plate", plate), ("switch", sw), ("cap", cap),
+                    ("stab", Compound(stab.solids()))]:
         for poly in section(s, x):
             ax.add_patch(Polygon(poly, closed=True, fc=COL[name], ec="black", lw=0.4, alpha=0.85))
     ax.plot([-58.6, 58.6], [-2.0, bo.min.Z], "--", color="gray", lw=0.8, label="今の底面（7°）")
@@ -106,7 +121,7 @@ for x in SECTIONS_X:
     ax.set_title(f"傾斜 0° — 断面 x={x:.1f}（底面 z={BOTTOM_Z}、高さ {bf.size.Z:.1f}mm）")
     handles = [plt.Rectangle((0, 0), 1, 1, fc=COL[k]) for k in COL]
     h2, l2 = ax.get_legend_handles_labels()
-    ax.legend(handles + h2, ["ケース", "PCB", "プレート", "スイッチ", "キーキャップ"] + l2, loc="lower left", fontsize=8)
+    ax.legend(handles + h2, ["ケース", "PCB", "プレート", "スイッチ", "キーキャップ", "スタビ"] + l2, loc="lower left", fontsize=8)
     fig.tight_layout()
     fig.savefig(IMG / f"flat_section_x{x:.0f}.png", dpi=130)
     plt.close(fig)
@@ -128,7 +143,7 @@ ax = fig.add_subplot(111, projection="3d", proj_type="ortho")
 board = [c for c in P["PCB"].children if c.label.startswith("ACUITY47_PCB")][0]
 for shape, color, a in [(case_flat, COL["case"], 0.35), (plate, COL["plate"], 0.9),
                         (Compound(board.solids()).moved(Location((0, 0, PCB_BOTTOM_Z))), "#1f5f3a", 0.9),
-                        (sw, COL["switch"], 1), (cap, COL["cap"], 1)]:
+                        (cap, COL["cap"], 1)]:
     ax.add_collection3d(Poly3DCollection(tris(shape), fc=color, ec="none", alpha=a))
 ax.set_xlim(-140, 140); ax.set_ylim(-60, 60); ax.set_zlim(-5, 25)
 ax.set_box_aspect((280, 120, 30))

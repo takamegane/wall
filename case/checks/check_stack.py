@@ -22,6 +22,9 @@ from matplotlib.patches import Polygon
 
 from build123d import Box, Compound, Location, Plane, Pos, Rectangle, import_step
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import keyboard_parts as kp  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 STEP_DIR = ROOT / "data/step"
 IMG = ROOT / "case/out/img"
@@ -31,41 +34,18 @@ IMG.mkdir(parents=True, exist_ok=True)
 # パラメータ
 # ============================================================================
 TARGET = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "case/out/wall_flat.step"
-KICAD_PCB = ROOT / "data/kicad/ACUITY47.kicad_pcb"
-KICAD_TO_WALL = (-152.4, 69.06)   # wall_x = kicad_x - 152.4, wall_y = 69.06 - kicad_y
-
 PCB_BOTTOM_Z = 3.0
 PCB_TOP_Z = 4.6
 FLOOR_Z = 0.0                     # ポケットの床
 POCKET = (114.8, 38.6)            # ポケットの半幅 (x, y)
 
-KEYCAP_BOTTOM_Z = 14.985          # 置いてある R2 キーキャップの下端（全キー同じと仮定）
 KEY_TRAVEL = 4.0                  # MX スイッチの全ストローク
-# 行ごとのキーキャップ（行の y → STEP ファイル）。上の行から R2 / R3 / R4 / Convex と仮定
-ROW_PROFILE = {28.58: "R2_1u", 9.53: "R3_1u", -9.52: "R4_1u", -28.57: "Convex_1u"}
-KEYCAP_2U = "Convex_2u"
-KEYCAP_ROT = float(__import__("os").environ.get("KEYCAP_ROT", 0))   # キーキャップの向き（0 = STEP のまま = wall.step の R2 と同じ）
-STAB_ROT = 180                    # 2U フットプリントが Reverse（Ø4 の穴が奥）→ ワイヤーが奥に来る向き
 
 # 目安（MX の一般的な寸法・この設計で決めた値）
 MX_PLATE_TOP_TO_PCB_TOP = 5.0     # プレート上面〜PCB 上面
 MIN_GAP_FLOOR = 0.5               # PCB 裏の部品と床の隙間の目安
 MIN_GAP_KEYCAP_WALL = 0.5         # キーキャップとケースの壁の隙間の目安
 # ============================================================================
-
-
-def load_switch_positions():
-    txt = KICAD_PCB.read_text()
-    out = []
-    for blk in re.split(r"\n\t\(footprint ", txt)[1:]:
-        ref = re.search(r'\(property "Reference" "(SW\d+)"', blk)
-        at = re.search(r"\n\t\t\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", blk)
-        if ref and at:
-            name = blk.split('"')[1]
-            x = float(at.group(1)) + KICAD_TO_WALL[0]
-            y = KICAD_TO_WALL[1] - float(at.group(2))
-            out.append((ref.group(1), "2U" in name, round(x, 3), round(y, 3)))
-    return out
 
 
 def solids(shape):
@@ -105,32 +85,11 @@ def child_solids(c):
 
 board = child_solids([c for c in pcb_asm.children if c.label.startswith("ACUITY47_PCB")][0])
 plate = solids(P["TopPlate_v2"])
-sw0 = solids(P["MX_Switch_v2"])
-cap0 = P["R2_1u_v2"].bounding_box()
-sw0_c = sw0.bounding_box().center()
-
-keys = load_switch_positions()
-assert len(keys) == 47, len(keys)
-
-# スイッチ（置いてある 1 個を各位置にコピー）
-switches = [sw0.moved(Location((x - sw0_c.X, y - sw0_c.Y, 0))) for _, _, x, y in keys]
-
-# キーキャップ
-cap_src = {}
-for name in set(ROW_PROFILE.values()) | {KEYCAP_2U}:
-    s = solids(import_step(STEP_DIR / f"{name}.step"))
-    cap_src[name] = (s, s.bounding_box().center(), s.bounding_box().min.Z)
-caps = []
-for ref, is2u, x, y in keys:
-    name = KEYCAP_2U if is2u else ROW_PROFILE[min(ROW_PROFILE, key=lambda r: abs(r - y))]
-    s, c, zmin = cap_src[name]
-    cap = s.moved(Location((-c.X, -c.Y, KEYCAP_BOTTOM_Z - zmin)))          # 中心を原点へ
-    cap = cap.moved(Location((0, 0, 0), (0, 0, KEYCAP_ROT))).moved(Location((x, y, 0)))
-    caps.append((ref, name, x, y, cap))
-
-# 2U スタビ（STEP の z=0 を PCB 上面に合わせる）
-x2u, y2u = next((x, y) for _, is2u, x, y in keys if is2u)
-stab = solids(import_step(STEP_DIR / "stabilizer_2u.step")).moved(Location((x2u, y2u, PCB_TOP_Z), (0, 0, STAB_ROT)))
+# スイッチ・キーキャップ・2U スタビ（置き方は src/keyboard_parts.py。STEP に入れたものと同じ）
+keys = kp.switch_positions()
+switches = kp.build_switches()
+caps = kp.build_keycaps()
+stab = solids(kp.build_stabilizer())
 
 # ---------------------------------------------------------------------------
 # 1. ケースの底
