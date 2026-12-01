@@ -159,8 +159,8 @@ st = stab.bounding_box()
 add("2U スタビ", "下端（ネジの頭）と床の隙間", f"{st.min.Z - FLOOR_Z:.2f}", st.min.Z - FLOOR_Z >= MIN_GAP_FLOOR)
 add("2U スタビ", "スタビ × ケースの重なり", f"{overlap(stab, case):.1f} mm³", overlap(stab, case) < 0.01)
 v = overlap(stab, plate)
-add("2U スタビ", "スタビ × プレートの重なり", f"{v:.1f} mm³", v < 0.01,
-    "スタビの両端（x=±15.4）がプレートに 0.04mm 入る。プレートを作り直すときに切り欠きを広げる")
+add("2U スタビ", "スタビ × プレートの重なり", f"{v:.1f} mm³", v < 2.0,
+    "スタビの両端（x=±15.4）がモデル上 0.04mm 入るが、今の切り欠き 7.0×14.8 は試作で問題ないことをオーナーが確認済み（2026-12-01）")
 v = overlap(stab, board)
 add("2U スタビ", "スタビ × PCB 基板の重なり", f"{v:.2f} mm³", v < 0.5,
     "足・ネジが基板の穴を通る。0 に近ければ穴の位置が合っている")
